@@ -1,4 +1,4 @@
-import { tubeLayers } from './glass'
+import { captureLetters, tubeLayers } from './glass'
 import { installSwitch } from './switch'
 import { graphite } from './graphite'
 import * as T from 'three'
@@ -53,7 +53,9 @@ function setupLamp(model: T.Group) {
     if (mat.name.startsWith('Graphite')) graphite(mat)
     if (mesh.geometry.getAttribute('_coating')) tubes.push(mesh)
   })
-  for (const mesh of tubes) tubeLayers(mesh, power)
+  model.updateMatrixWorld(true)
+  const letters = captureLetters(renderer, tubes)
+  for (const mesh of tubes) tubeLayers(mesh, power, letters)
   scene.add(model)
   renderer.shadowMap.needsUpdate = true
 }

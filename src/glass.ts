@@ -4,7 +4,50 @@
 // along the swept tube normals, keeping the original mesh for the glass.
 const wall = 0.00092
 
-export function tubeLayers(mesh: T.Mesh, power: { value: number }) {
+// The lettering lies in one plane. Capture its actual shape and colors once,
+// then intersect reflection rays with that plane as the viewer moves.
+export function captureLetters(renderer: T.WebGLRenderer, tubes: T.Mesh[]) {
+  const scene = new T.Scene()
+  scene.background = new T.Color(0)
+  const camera = new T.OrthographicCamera(-0.16, 0.16, 0.28, 0.12, 0.01, 0.25)
+  camera.position.z = 0.1
+  const target = new T.WebGLRenderTarget(512, 256, {
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  })
+  for (const mesh of tubes) {
+    const color = (mesh.material as T.MeshStandardMaterial).emissive
+    if (color.getHex() === 0) continue
+    const mat = new T.ShaderMaterial({
+      uniforms: { tint: { value: color } },
+      vertexShader: `attribute float _coating;
+        varying float mask;
+        void main(){
+          mask=_coating;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `uniform vec3 tint;
+        varying float mask;
+        void main(){gl_FragColor=vec4(tint*mask,1.);}`,
+    })
+    const letter = new T.Mesh(mesh.geometry, mat)
+    letter.applyMatrix4(mesh.matrixWorld)
+    scene.add(letter)
+  }
+  const previous = renderer.getRenderTarget()
+  renderer.setRenderTarget(target)
+  renderer.render(scene, camera)
+  renderer.setRenderTarget(previous)
+  for (const part of scene.children)
+    if (part instanceof T.Mesh) part.material.dispose()
+  return target.texture
+}
+
+export function tubeLayers(
+  mesh: T.Mesh,
+  power: { value: number },
+  letters: T.Texture,
+) {
   const core = mesh.material as T.MeshStandardMaterial
   const tint = core.emissive.clone()
   core.emissive.set(0)
@@ -49,7 +92,7 @@ export function tubeLayers(mesh: T.Mesh, power: { value: number }) {
       profile *= 1. - lod * (.045*speck + .54*pore*step(.88,speck));
       vec3 unlit = outgoingLight * .45 + vec3(.04) + uTint * .075;
       vec3 neon = uTint * 3.85 * profile + outgoingLight * .045;
-      outgoingLight = mix(outgoingLight, mix(unlit, neon, uPower), coverage);
+      outgoingLight = mix(outgoingLight*.58, mix(unlit, neon, uPower), coverage);
       #include <opaque_fragment>
     `,
       )
@@ -64,6 +107,7 @@ export function tubeLayers(mesh: T.Mesh, power: { value: number }) {
     envMapIntensity: 0.34,
   })
   glass.onBeforeCompile = (shader) => {
+    shader.uniforms.uLetters = { value: letters }
     shader.uniforms.uPower = power
     shader.uniforms.uTint = { value: tint }
     shader.vertexShader =
@@ -76,6 +120,7 @@ export function tubeLayers(mesh: T.Mesh, power: { value: number }) {
       `varying float coverage;
       uniform float uPower;
       uniform vec3 uTint;
+      uniform sampler2D uLetters;
       // Long studio lights reflected across the curved glass.
       float strip(vec3 ray,vec3 direction,vec3 across,float width,float lengthScale){
         vec3 n=normalize(direction);
@@ -102,7 +147,16 @@ export function tubeLayers(mesh: T.Mesh, power: { value: number }) {
       vec3 highlights=vec3(1.,.96,.91)*key*.32+vec3(.78,.91,1.)*(fill*.22+top*.16);
       vec3 glow=coverage*uTint*uPower;
       float alpha=.045+.56*fresnel+.20*rim;
-      vec3 reflections=min(totalSpecular,vec3(.6))*.35+highlights;
+      float black=1.-coverage;
+      vec3 pos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+      float travel=(.02015-pos.z)/max(.001,ray.z);
+      vec2 uv=(pos.xy+ray.xy*travel-vec2(-.16,.12))/vec2(.32,.16);
+      vec3 reflected=texture2D(uLetters,uv,1.).rgb;
+      reflected *= smoothstep(.0,.1,ray.z)*(1.-smoothstep(.06,.18,travel));
+      vec3 reflections=min(totalSpecular,vec3(.6))*(.35+.67*black)
+        +highlights*(1.+.8*black)
+        +reflected*black*uPower*(.36+fresnel);
+
       outgoingLight=vec3(.014,.02,.028)+(reflections + glow*rim*.23)/alpha;
       diffuseColor.a=alpha;
       #include <opaque_fragment>
