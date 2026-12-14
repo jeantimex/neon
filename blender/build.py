@@ -50,7 +50,32 @@ def mat(name,col,rough=.3,metal=.1,light=False,grain=False):
   wire(ramp.outputs[0],emit.inputs[0]);emit.inputs[1].default_value=5.6
   mix=new('ShaderNodeMixShader');mix.location=(320,180);mix.inputs[0].default_value=.23
   wire(emit.outputs[0],mix.inputs[1]);wire(bs.outputs[0],mix.inputs[2])
-  out=next(n for n in nt.nodes if n.type=='OUTPUT_MATERIAL');out.location=(560,180);wire(mix.outputs[0],out.inputs[0])
+  out=next(n for n in nt.nodes if n.type=='OUTPUT_MATERIAL');out.location=(1080,180)
+  # Signed coating distance is in millimetres along the tube, not world axes.
+  edge=new('ShaderNodeAttribute');edge.attribute_name='Coating_mm';edge.location=(-630,-320)
+  coord=new('ShaderNodeTexCoord');coord.location=(-1050,-610)
+  noise=new('ShaderNodeTexNoise');noise.location=(-800,-610)
+  noise.inputs['Scale'].default_value=310
+  noise.inputs['Detail'].default_value=4
+  noise.inputs['Roughness'].default_value=.62
+  wire(coord.outputs['Object'],noise.inputs['Vector'])
+  ripple=new('ShaderNodeMath');ripple.operation='MULTIPLY_ADD';ripple.location=(-550,-630)
+  ripple.inputs[1].default_value=6;ripple.inputs[2].default_value=-3
+  wire(noise.outputs['Fac'],ripple.inputs[0])
+  dist=new('ShaderNodeMath');dist.operation='ADD';dist.location=(-320,-410)
+  wire(edge.outputs['Fac'],dist.inputs[0]);wire(ripple.outputs[0],dist.inputs[1])
+  fade=new('ShaderNodeMapRange');fade.location=(270,-270);fade.interpolation_type='SMOOTHERSTEP'
+  fade.label='Phosphor falloff (mm)'
+  fade.inputs['From Min'].default_value=-8;fade.inputs['From Max'].default_value=5
+  wire(dist.outputs[0],fade.inputs['Value'])
+  density=new('ShaderNodeMath');density.operation='POWER';density.location=(490,-210)
+  density.inputs[1].default_value=1.7;wire(fade.outputs[0],density.inputs[0])
+  smoke=new('ShaderNodeBsdfPrincipled');smoke.location=(510,-510)
+  src=next(n for n in dark.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+  for key in ('Base Color','Metallic','Roughness'):smoke.inputs[key].default_value=src.inputs[key].default_value
+  blend=new('ShaderNodeMixShader');blend.location=(800,180)
+  wire(density.outputs[0],blend.inputs[0]);wire(smoke.outputs[0],blend.inputs[1])
+  wire(mix.outputs[0],blend.inputs[2]);wire(blend.outputs[0],out.inputs[0])
  return m
 dark=mat('Blackout | smoked lacquer',(.045,.044,.052),.24,.49)
 palette=[dark]+[mat(label,rgb,.24,.15,True) for label,rgb in [('01 | Azure',(.0004,.203,1)),('02 | Scarlet',(1,.001,.001)),('03 | Gold',(1,.49,.0003)),('04 | Jade',(.0003,.86,.135))]]
@@ -68,6 +93,10 @@ def rings(n,m):return [(i*m+j,i*m+(j+1)%m,(i+1)*m+(j+1)%m,(i+1)*m+j) for i in ra
 A,r,marks,controls=json.load(open('tube.json'))
 A=list(map(vec,A))
 verts=[];idx=[];M=40
+length=[0.]
+for a,bp in zip(A,A[1:]):length.append(length[-1]+1000*(bp-a).length)
+zones=[(length[i],length[j],m) for (i,m),(j,_) in zip(marks,marks[1:]) if m]
+coverage=[]
 normal=V((1,0,0));last=V((0,0,1));mi=0
 for i,x in enumerate(A):
  t=(A[min(i+1,len(A)-1)]-A[max(0,i-1)]).normalized()
@@ -76,10 +105,13 @@ for i,x in enumerate(A):
  for j in range(M):
   a=j*2*pi/M
   verts.append(x+(cos(a)*normal+sin(a)*side)*r[i]*unit)
- if marks and i>=marks[0][0]:mi=marks.pop(0)[1]
+ distance,material=max((min(length[i]-lo,hi-length[i]),m) for lo,hi,m in zones)
+ coverage.extend([distance]*M)
+ mi=material if distance>-14 else 0
  if i<len(A)-1:idx.extend([mi]*M)
 ob=mesh('01 | Continuous glass • G o o g l e',verts,rings(len(A),M),palette)
 ob.data.polygons.foreach_set('material_index',idx)
+ob.data.attributes.new('Coating_mm','FLOAT','POINT').data.foreach_set('value',coverage)
 ob['route']='Base L > G > clockwise red > clockwise yellow > g tail to bowl > l > e > Base R'
 cu=b.data.curves.new('Bending guide','CURVE');cu.dimensions='3D'
 sp=cu.splines.new('BEZIER')
@@ -93,11 +125,13 @@ def lathe(name,prof,material,x=0,y=0,m=128):
  return mesh(name,vv,rings(len(prof),m),[material])
 lathe('03 | Weighted pedestal',[(.1,2),(315,2),(340,3),(352,7),(361,14),(365,25),(364,36),(358,48),(348,58),(333,66),(320,70),(316,74),(316,83),(317,112),(315,143),(309,174),(298,207),(282,240),(263,269),(242,295),(218,317),(190,336),(164,347),(148,350),(139,351),(130,353),(.1,353)],iron)
 lathe('04 | Sole seam',[(340,0),(347,2),(350,7),(340,10)],boot)
-for x,label in [(-77,'L'),(104,'R')]:
- lathe(label+' | Socket',[(66,331),(68,349),(67,357),(62,369),(59,468),(58,477),(55,481),(46,481),(44,478),(44,455)],iron,x,-60,80)
- lathe(label+' | Insulator',[(45,450),(44,483),(41,499),(41,601),(39,610),(35,612),(33,608)],boot,x,-60,80)
- lathe(label+' | Ferrule',[(37,599),(38,602),(38,614),(37,616),(33,616)],steel,x,-60,80)
+for x,label in [(controls[0][0],'L'),(controls[-1][0],'R')]:
+ lathe(label+' | Socket',[(66,331),(68,349),(67,357),(62,369),(59,468),(58,477),(55,481),(46,481),(44,478),(44,455)],iron,x,0,80)
+ lathe(label+' | Insulator',[(45,450),(44,483),(41,499),(41,601),(39,610),(35,612),(33,608)],boot,x,0,80)
+ lathe(label+' | Ferrule',[(37,599),(38,602),(38,614),(37,616),(33,616)],steel,x,0,80)
 mesh('Studio | Slate',[vec((x,y,-1)) for x,y in [(-90000,-90000),(90000,-90000),(90000,90000),(-90000,90000)]],[(0,1,2,3)],[mat('Slate',(.044,.041,.04),.48,.16,grain=True)],False)
+import runpy
+runpy.run_path(os.path.join(D,'switch.py'))['fit_switch'](root)
 def aim(o,target):o.rotation_euler=(vec(target)-o.location).to_track_quat('-Z','Y').to_euler()
 def soft(name,xyz,power,size,color):
  l=b.data.lights.new(name,'AREA');l.energy=power;l.size=size;l.color=color
@@ -137,8 +171,14 @@ hits=[(i,j) for i,j in tree.overlap(tree) if abs(i//M-j//M)>1]
 print('Tube intersections:',len(hits),'Lamp height',max(v.co.z for v in ob.data.vertices))
 assert not hits
 bm.free()
+S.cycles.preview_samples=16
+S.cycles.use_preview_denoising=True
 S.cycles.samples=36
 S.render.resolution_percentage=100
+macro=camera('Macro | coating')
+macro.location=vec((-120,900,880));aim(macro,(-345,-64,1200))
+macro.data.lens=90
+shot(macro,'Coating')
 shot(rear,'Back')
 close=camera('Detail | lettering')
 close.location=cam.location;close.rotation_euler=cam.rotation_euler
@@ -161,4 +201,5 @@ for area in b.context.screen.areas:
   space.clip_start=.001
 cam.data.passepartout_alpha=1
 b.context.view_layer.objects.active=ob
-b.ops.wm.save_as_mainfile(filepath=os.path.join(D,'GoogleNeon.blend'),compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.path.join(D,'GoogleNeon-Phosphor.blend'),compress=True)
+

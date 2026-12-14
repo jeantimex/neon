@@ -22,9 +22,15 @@ P=[];marks=[]
 def add(*pts):
  for x,y,*depth in pts:P.append(at(x,y,depth[0] if depth else -130))
 def mark(i):marks.append([len(P)-1,i])
-P.extend([np.array([-77,-60,z]) for z in (480,610,709)])
+# Matched sockets and upright legs, centered on the turned pedestal.
+half_spacing=90.5
+def leg(sign):
+ return [np.array([sign*x,0.,z]) for x,z in
+         [(half_spacing,480),(half_spacing,610),(half_spacing,710),(108,788),(162,855),(272,913)]]
+P.extend(leg(-1)[:3])
 mark(0)
-add((2046,1275,-50),(1980,1200,-32),(1850,1140,-12),(1300,904,28),(1210,847,40),(1180,773,42),(1215,713,43),(1310,671,44),(1470,624,44),(1524,603,17),(1547,586,-54))
+P.extend(leg(-1)[3:])
+add((1300,904,28),(1210,847,40),(1180,773,42),(1215,713,43),(1310,671,44),(1470,624,44),(1524,603,17),(1547,586,-54))
 mark(1)
 add((1541,553,-108),(1490,530),(1370,520),(1260,548),(1170,628),(1133,728),(1144,865),(1218,976),(1330,1030),(1450,1024),(1531,985),(1551,932),(1529,883),(1458,850),(1378,833),(1352,823,-105),(1347,815,-64))
 mark(0)
@@ -48,8 +54,8 @@ add((2734,322,-22),(2770,385,25),(2910,560,37),(2942,594,2),(2953,615,-55))
 mark(2)
 add((2986,622,-111),(3030,600),(3068,524),(3053,482),(3010,461),(2959,478),(2903,551),(2865,658),(2878,749),(2934,809),(3007,818),(3066,787),(3082,748,-105),(3075,737,-56))
 mark(0)
-add((3028,749,4),(2920,812,26),(2306,1158,29),(2244,1206,12),(2232,1264,-22))
-P.extend([np.array([104,-60,z]) for z in (690,592,480)])
+add((3028,749,4),(2920,812,26))
+P.extend(reversed(leg(1)))
 t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]
 curve=CubicSpline(t,P,bc_type='natural')
 u=np.linspace(0,t[-1],int(t[-1]/3))
@@ -58,6 +64,11 @@ from scipy.ndimage import gaussian_filter1d
 blur=gaussian_filter1d(A,9,axis=0,mode='nearest')
 w=np.interp(u,t[[0,3,14,26,29,66,69,87,90,110,114,-4,-1]],[0,0,.4,.1,1,1,.1,.12,1,1,.12,0,0])
 A+=(blur-A)*w[:,None]
+for sign,dist in [(-1,u),(1,u[-1]-u)]:
+ mask=dist<=230
+ A[mask,0]=sign*half_spacing
+ A[mask,1]=0
+ A[mask,2]=480+dist[mask]
 v=np.gradient(A,u,axis=0)
 np.seterr(divide="ignore")
 radius=np.linalg.norm(v,axis=1)**3/np.linalg.norm(np.cross(v,np.gradient(v,u,axis=0)),axis=1)
