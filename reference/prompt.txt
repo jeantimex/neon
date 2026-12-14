@@ -1,1 +1,11 @@
-仔细看这个图，这是用霓一根霓虹灯管绕成的google字样的台灯，我想用blender复刻它出来，你帮我根据它的形状，自己观察它是怎么纽的，然后用blender生成它的模型，管子会在特定位置涂上荧光粉，所以google会有颜色，注意观察每个字母的大小，间距，以及管子的走向。G是从上面开始按笔画走，到结尾的时候往后弯，然后从红色O的下面顺时针弯到红色O的正下方，然后弯后面走，再来一个黄色的O，从黄色O的正下方水平地往后弯然后开始做小写的g，注意，这个g像是倒着写，所以管子先从尾巴开始，然后绕着到头（就是还有蓝色）的部分，记下来是l，这个就是从下往上，到了上面，最后到e，注意，e写完后，管子弯成直线后回到底座。整体的方法就是这样，你再仔细观察一下。另外，在字母后面弯曲的时候都是有一点点弧度，不要硬梆梆地直接折过去，整个作品看了起来流畅。要求，在blender里做完后，摆成实物图的样子，做screenshot test，直到匹配
+Look closely at the reference photo. This desk lamp spells out "Google" with a single continuous neon tube. I want to recreate it in Blender. Study the shape to work out how the tube bends, then build the model. Selected sections of the tube are coated with phosphor to give the letters their colors. Pay close attention to the size and spacing of the letters and the path the tube follows through each one.
+
+Start at the top of the blue capital G and follow the stroke. At the end of the stroke, bend the tube toward the back. Bring it up from underneath the red o and trace the loop clockwise until you reach the bottom of the o again. Bend the tube back behind the lettering, then form the yellow o the same way.
+
+From directly beneath the yellow o, bend the tube straight back, keeping it level, then begin the blue lowercase g. Imagine writing this g in reverse. Start at the tail, curve around the lower loop, and work your way up to the upper loop, which is also blue.
+
+Next, form the green lowercase l from bottom to top. From the top, continue to the red e. Once you finish the e, bend the tube into a straight run leading back to the base.
+
+That's the general path. Take another close look at the photo to check the details. Even behind the letters, the bends have a slight radius. Keep those transitions gently rounded so the whole tube flows smoothly without sharp corners.
+
+Once the model is complete, position it in Blender to match the reference photo. Take a screenshot, compare it with the photo, and keep adjusting the model and camera until the views match.

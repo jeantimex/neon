@@ -41,7 +41,7 @@ This rebuilds the viewer and publishes only `dist/` to the `gh-pages` branch. Gi
 ## Model and reference
 
 - `blender/GoogleNeon-Phosphor.blend` contains the lamp, lighting and cameras. The 4K renders are in `blender/renders/`.
-- `reference/` contains the original prompt and a copy of the reference photo without EXIF data.
+- `reference/` contains the [English modeling prompt](reference/prompt.txt), the [Chinese original](reference/prompt.zh-CN.txt), and a copy of the reference photo without EXIF data.
 - `public/lamp.glb` contains the lamp geometry. The export script stores phosphor coverage in the `_COATING` vertex attribute for the viewer.
 
 To regenerate the GLB with Blender 5.2, run
