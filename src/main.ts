@@ -1,3 +1,4 @@
+import { tubeLayers } from './glass'
 import { installSwitch } from './switch'
 import { graphite } from './graphite'
 import * as T from 'three'
@@ -43,48 +44,16 @@ composer.addPass(new OutputPass())
 
 const power = { value: 1 }
 function setupLamp(model: T.Group) {
+  const tubes: T.Mesh[] = []
   model.traverse((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
     const mat: T.MeshStandardMaterial = mesh.material
     mesh.castShadow = true
     mesh.receiveShadow = true
     if (mat.name.startsWith('Graphite')) graphite(mat)
-    if (!mesh.geometry.getAttribute('_coating') || mat.emissive.getHex() === 0)
-      return
-    const tint = mat.emissive.clone()
-    mat.emissive.set(0)
-    mat.color.setRGB(0.045, 0.044, 0.052)
-    mat.metalness = 0.49
-    mat.roughness = 0.24
-    // Same smoky lacquer as the return tube wherever phosphor coverage falls to zero.
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uPower = power
-      shader.uniforms.uTint = { value: tint }
-      shader.vertexShader =
-        `attribute float _coating;
-        varying float coverage;
-        ` +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\ncoverage = _coating;',
-        )
-      shader.fragmentShader =
-        `varying float coverage;
-        uniform float uPower;
-        uniform vec3 uTint;
-        ` +
-        shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-        float facing = max(dot(normal,normalize(vViewPosition)),0.);
-        float profile = 0.13 + 0.87 * pow(facing, 1.75);
-        vec3 glass = outgoingLight * .45 + vec3(.045) + uTint * .085;
-        vec3 neon = outgoingLight * .085 + uTint * 3.6 * profile;
-        outgoingLight = mix(outgoingLight, mix(glass, neon, uPower), coverage);
-        #include <opaque_fragment>`,
-        )
-    }
+    if (mesh.geometry.getAttribute('_coating')) tubes.push(mesh)
   })
+  for (const mesh of tubes) tubeLayers(mesh, power)
   scene.add(model)
   renderer.shadowMap.needsUpdate = true
 }
