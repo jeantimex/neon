@@ -9,7 +9,7 @@ A single continuous tube modeled in Blender. The viewer uses the exported GLB wi
 ## Controls
 
 - Drag to orbit and pause automatic rotation. Scroll to zoom and right-drag to pan. On touchscreens, pinch or pan with two fingers.
-- The first icon toggles rotation. The second turns the lamp around to reveal the switch.
+- The first icon toggles rotation. The second turns the lamp around to reveal the switch. The third opens the GitHub repository in a new tab.
 - Press the upper half of the switch to turn the lamp on, or the lower half to turn it off. With the viewer focused, Space or Enter also toggles power.
 - Reduced motion disables automatic rotation on startup and replaces flicker with a short fade.
 

@@ -43,36 +43,36 @@ header {
   height: auto;
   width: 35px;
 }
-button,
+nav > *,
 nav {
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
 }
-button {
+nav > * {
   background: transparent;
   border: 0;
   color: inherit;
   font: inherit;
-  gap: 9px;
-  padding: 0 17px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border-radius: 30px;
   cursor: pointer;
   transition: background 0.18s;
 }
-button:hover {
+nav > :hover {
   background: #ffffff10;
 }
-button:focus-visible {
+nav > :focus-visible {
   outline: 2px solid #67d6ff;
 }
 button[aria-pressed='true'] {
   color: #73d9ff;
   background: #58cbff19;
 }
-button svg {
+nav svg {
   width: 18px;
   height: 18px;
   stroke-width: 1.7;
@@ -156,11 +156,6 @@ nav {
     width: 29px;
   }
 }
-button {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-}
 canvas:focus-visible {
   outline: 2px solid #67d6ff;
   outline-offset: -2px;
@@ -175,7 +170,7 @@ canvas:focus-visible {
   nav {
     padding: 2px;
   }
-  button {
+  nav > * {
     height: 36px;
   }
 }
@@ -184,7 +179,7 @@ canvas:focus-visible {
     animation: none;
   }
   #status,
-  button {
+  nav > * {
     transition: none;
   }
 }
