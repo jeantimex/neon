@@ -1,6 +1,8 @@
-﻿# Google Neon Desk Lamp
+# Google Neon Desk Lamp
 
 [Open the interactive Three.js demo](https://jeantimex.github.io/neon/)
+
+[![The illuminated Google neon desk lamp in the Three.js viewer](docs/neon.png)](https://jeantimex.github.io/neon/)
 
 A single continuous tube modeled in Blender. The viewer uses the exported GLB with a custom phosphor shader, soft shadows, and a working rocker switch.
 
