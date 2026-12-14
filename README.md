@@ -6,6 +6,10 @@
 
 A single continuous tube modeled in Blender. The viewer uses the exported GLB with a custom phosphor shader, soft shadows, and a working rocker switch.
 
+## Reference photo
+
+![The original Google neon desk lamp on a desk beside a mesh pen holder](reference/photo.jpg)
+
 ## Controls
 
 - Drag to orbit and pause automatic rotation. Scroll to zoom and right-drag to pan. On touchscreens, pinch or pan with two fingers.
