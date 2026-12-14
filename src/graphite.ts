@@ -19,13 +19,19 @@ function grainTexture() {
   return texture
 }
 
-const grain = grainTexture()
+export const grain = grainTexture()
 
-export function graphite(mat: T.MeshStandardMaterial) {
-  mat.color.setRGB(0.036, 0.037, 0.041)
-  mat.roughness = 0.47
-  mat.metalness = 0.32
+export function graphite(
+  mat: T.MeshStandardMaterial,
+  letters: T.Texture,
+  power: { value: number },
+) {
+  mat.color.setRGB(0.032, 0.033, 0.036)
+  mat.roughness = 0.367
+  mat.metalness = 0.42
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.letterMap = { value: letters }
+    shader.uniforms.neonPower = power
     shader.uniforms.grain = { value: grain }
     shader.vertexShader =
       'varying vec3 vSurface;\n' +
@@ -36,7 +42,17 @@ export function graphite(mat: T.MeshStandardMaterial) {
     shader.fragmentShader =
       `
       uniform sampler2D grain;
+      uniform sampler2D letterMap;
+      uniform float neonPower;
       varying vec3 vSurface;
+      // Integrate one broad specular lobe per letter. The map supplies its
+      // average color and coverage, while the reflection follows the camera.
+      vec3 reflection(vec3 ray, vec2 center) {
+        vec3 d = normalize(vec3(center,.02015)-vSurface);
+        float alignment = max(0.,dot(ray,d));
+        vec2 uv = (center-vec2(-.16,.12))/vec2(.32,.16);
+        return textureLod(letterMap,uv,6.).rgb*pow(alignment,18.);
+      }
       vec4 coating(vec3 pos, vec3 w) {
         return texture2D(grain,pos.yz)*w.x + texture2D(grain,pos.xz)*w.y
              + texture2D(grain,pos.xy)*w.z - .5;
@@ -47,24 +63,37 @@ export function graphite(mat: T.MeshStandardMaterial) {
           '#include <normal_fragment_maps>',
           `
       #include <normal_fragment_maps>
-      vec3 w = pow(abs(inverseTransformDirection(normal,viewMatrix)),vec3(4.));
+      vec3 N = inverseTransformDirection(normal,viewMatrix);
+      vec3 w = pow(abs(N),vec3(4.));
       w /= dot(w,vec3(1.));
-      vec4 dust = coating(vSurface*27.,w);
-      vec4 fleck = coating(vSurface*6.,w);
-      vec4 finish = dust + .26*fleck;
-      normal = normalize(normal + mat3(viewMatrix)*finish.xyz*.23);
-      roughnessFactor = clamp(roughnessFactor + finish.w*.19,.32,.64);
-      diffuseColor.rgb *= 1. + finish.w*.22;
+      vec4 dust = coating(vSurface*33.,w);
+      vec4 fleck = coating(vSurface*8.5,w);
+      vec4 finish = dust + .27*fleck;
+      // Shallow molded ridge around the flat socket platform.
+      float radius = length(vSurface.xz);
+      float ridge = (radius-.0217)/.0011;
+      float band = exp(-ridge*ridge)*smoothstep(.051,.054,vSurface.y);
+      vec3 bevel = vec3(vSurface.x,0.,vSurface.z)*ridge*band*18.;
+      normal = normalize(normal + mat3(viewMatrix)*(finish.xyz*.245+bevel));
+      roughnessFactor = clamp(roughnessFactor + finish.w*.13,.32,.64);
+      diffuseColor.rgb *= 1. + finish.w*.28;
     `,
         )
         .replace(
           '#include <opaque_fragment>',
           `
+      // The matte enamel only resolves a diffuse, low-frequency image of the letters.
+      vec3 R = reflect(normalize(vSurface-cameraPosition),N);
+      vec3 reflected = reflection(R,vec2(-.104,.203))
+        +reflection(R,vec2(-.048,.199))+reflection(R,vec2(.0,.201))
+        +reflection(R,vec2(.049,.191))+reflection(R,vec2(.085,.221))
+        +reflection(R,vec2(.119,.211));
+      outgoingLight += reflected*neonPower*.035;
       // Contact darkening at the two socket seats and the rolled lip.
       float seat = length(vec2(abs(vSurface.x)-.01403,vSurface.z));
-      float cavity = (1.-smoothstep(.009,.015,seat)) * (1.-smoothstep(.001,.005,abs(vSurface.y-.0547)));
+      float cavity = (1.-smoothstep(.0099,.0145,seat)) * (1.-smoothstep(.001,.005,abs(vSurface.y-.0547)));
       float lip = 1.-smoothstep(.0003,.002,abs(vSurface.y-.0118));
-      outgoingLight *= (1.-.52*cavity)*(1.-.29*lip)*(.52+.48*smoothstep(0.,.006,vSurface.y));
+      outgoingLight *= (1.-.69*cavity)*(1.-.29*lip)*(1.-.2*band)*(.37+.63*smoothstep(0.,.007,vSurface.y));
       #include <opaque_fragment>
     `,
         )

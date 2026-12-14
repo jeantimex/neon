@@ -1,10 +1,10 @@
-import { captureLetters, tubeLayers } from './glass'
+﻿import { captureLetters, tubeLayers } from './glass'
 import { installSwitch } from './switch'
 import { graphite } from './graphite'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { studio, desktop } from './studio'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -18,13 +18,7 @@ renderer.shadowMap.type = T.VSMShadowMap
 // Camera motion does not change the fixed light-to-lamp projection.
 renderer.shadowMap.autoUpdate = false
 const scene = new T.Scene()
-scene.background = new T.Color(0x101115)
-const pmrem = new T.PMREMGenerator(renderer)
-const room = new RoomEnvironment()
-scene.environment = pmrem.fromScene(room, 0.035).texture
-room.dispose()
-pmrem.dispose()
-scene.environmentIntensity = 0.43
+studio(renderer, scene)
 const camera = new T.PerspectiveCamera(40, 1, 0.002, 12)
 const orbit = new OrbitControls(camera, canvas)
 orbit.enableDamping = true
@@ -39,22 +33,24 @@ const buffer = new T.WebGLRenderTarget(1, 1, {
 })
 const composer = new EffectComposer(renderer, buffer)
 composer.addPass(new RenderPass(scene, camera))
-composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.064, 0.05, 0.55))
+composer.addPass(new UnrealBloomPass(new T.Vector2(1, 1), 0.035, 0.04, 0.58))
 composer.addPass(new OutputPass())
 
 const power = { value: 1 }
 function setupLamp(model: T.Group) {
   const tubes: T.Mesh[] = []
+  const painted = new Set<T.MeshStandardMaterial>()
   model.traverse((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
     const mat: T.MeshStandardMaterial = mesh.material
     mesh.castShadow = true
     mesh.receiveShadow = true
-    if (mat.name.startsWith('Graphite')) graphite(mat)
+    if (mat.name.startsWith('Graphite')) painted.add(mat)
     if (mesh.geometry.getAttribute('_coating')) tubes.push(mesh)
   })
   model.updateMatrixWorld(true)
   const letters = captureLetters(renderer, tubes)
+  for (const mat of painted) graphite(mat, letters, power)
   for (const mesh of tubes) tubeLayers(mesh, power, letters)
   scene.add(model)
   renderer.shadowMap.needsUpdate = true
@@ -65,7 +61,7 @@ function softbox(position: number[], color: number, power: number) {
   scene.add(light)
   return light
 }
-const key = softbox([-3, 5, 2], 0xffe7ce, 2.15)
+const key = softbox([-4, 5, 1.2], 0xffe7ce, 1.36)
 key.castShadow = true
 key.shadow.mapSize.set(1024, 1024)
 Object.assign(key.shadow.camera, {
@@ -73,62 +69,18 @@ Object.assign(key.shadow.camera, {
   right: 0.24,
   top: 0.29,
   bottom: -0.19,
-  near: 5.75,
-  far: 6.6,
+  near: 6.0,
+  far: 7.1,
 })
 key.shadow.camera.updateProjectionMatrix()
-key.shadow.radius = 13
+key.shadow.radius = 20
 key.shadow.blurSamples = 18
 key.shadow.bias = -0.00045
 key.shadow.normalBias = 0.00035
-softbox([3, 2, 1], 0xbadcff, 0.88)
-softbox([0, 4, -4], 0xeaf0ff, 1.1)
+softbox([3, 2, 1], 0xbadcff, 0.38)
+softbox([0, 4, -4], 0xffe4c0, 0.7)
 
-// A feathered pool of light with a tight contact shadow around the foot.
-const floor = new T.Mesh(
-  new T.PlaneGeometry(3, 3),
-  new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { uPower: power },
-    vertexShader: `varying vec2 p;
-    void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 p; uniform float uPower;
-    float spot(vec2 d){return exp(-dot(d,d));}
-    void main(){
-      float r=length(p);
-      float shade=smoothstep(.049,.068,r)*.65+smoothstep(.049,.106,r)*.35;
-      vec3 c=vec3(.042,.043,.05)*(.26+.74*shade);
-      c+=uPower*shade*(vec3(.001,.012,.045)*spot((p+vec2(.107,0.))/.087)
-        +vec3(.026,.004,.007)*spot((p-vec2(.108,0.))/.085));
-      gl_FragColor=vec4(c,spot(p/vec2(.31,.22)));
-    }`,
-  }),
-)
-floor.rotation.x = -Math.PI / 2
-scene.add(floor)
-const shadow = new T.Mesh(
-  floor.geometry,
-  new T.ShadowMaterial({ opacity: 0.54, depthWrite: false }),
-)
-shadow.rotation.copy(floor.rotation)
-shadow.receiveShadow = true
-shadow.renderOrder = 1
-shadow.material.onBeforeCompile = (shader) => {
-  shader.vertexShader =
-    'varying vec2 ground;\n' +
-    shader.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\nground = position.xy;',
-    )
-  shader.fragmentShader =
-    'varying vec2 ground;\n' +
-    shader.fragmentShader.replace(
-      '#include <tonemapping_fragment>',
-      'gl_FragColor.a *= 1.-smoothstep(.07,.265,length(ground));',
-    )
-}
-scene.add(shadow)
+desktop(scene, power)
 
 // Broad colored spill on the pedestal follows the tube's ignition pulses.
 const cool = new T.PointLight(0x47baff, 0, 0.29)
@@ -201,7 +153,7 @@ function animateView(now: number) {
     0.57 * Math.max(1, 0.85 / camera.aspect),
     k,
   )
-  const polar = T.MathUtils.lerp(startPolar, 1.33, k)
+  const polar = T.MathUtils.lerp(startPolar, 1.288, k)
   camera.position
     .setFromSphericalCoords(distance, polar, angle)
     .add(orbit.target)
@@ -271,7 +223,7 @@ function home() {
   orbit.update()
   orbit.target.copy(defaultTarget)
   camera.position
-    .set(0.155, 0.24, 0.958)
+    .set(0.172, 0.279, 0.946)
     .normalize()
     .multiplyScalar(0.57 * Math.max(1, 0.85 / camera.aspect))
     .add(orbit.target)
@@ -291,7 +243,7 @@ function resize() {
       .add(orbit.target)
   oldFit = fit
   const ratio = Math.min(
-    devicePixelRatio,
+    Math.max(devicePixelRatio, 1.4),
     2,
     Math.sqrt(3200000 / (innerWidth * innerHeight)),
   )
@@ -328,8 +280,8 @@ new GLTFLoader().load(
       orbit.update(dt)
       last = now
       if (!dirty) return
-      cool.intensity = 0.011 * power.value
-      warm.intensity = 0.006 * power.value
+      cool.intensity = 0.005 * power.value
+      warm.intensity = 0.002 * power.value
       composer.render()
       if (firstFrame) {
         firstFrame = false

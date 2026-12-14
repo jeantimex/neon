@@ -1,8 +1,9 @@
-﻿import * as T from 'three'
+import { grain } from './graphite'
+import * as T from 'three'
 
 // The GLB surface defines the outside diameter. Offset the phosphor inward
 // along the swept tube normals, keeping the original mesh for the glass.
-const wall = 0.00092
+const wall = 0.00082
 
 // The lettering lies in one plane. Capture its actual shape and colors once,
 // then intersect reflection rays with that plane as the viewer moves.
@@ -80,7 +81,7 @@ export function tubeLayers(
         '#include <opaque_fragment>',
         `
       float facing = saturate(dot(normal,normalize(vViewPosition)));
-      float profile = .115 + .885 * pow(facing, 1.75);
+      float profile = .14 + .86 * pow(facing, 1.86);
       // Pinholes in the coating fade out below pixel resolution.
       vec3 pos = (vec4(-vViewPosition,0.) * viewMatrix).xyz + cameraPosition;
       vec3 cell = pos*1450.;
@@ -89,9 +90,12 @@ export function tubeLayers(
       seed += dot(seed,seed.yzx+19.19);
       float speck = fract((seed.x+seed.y)*seed.z);
       float pore = 1.-smoothstep(.08,.29,length(fract(cell)-.5));
-      profile *= 1. - lod * (.045*speck + .54*pore*step(.88,speck));
+      profile *= 1. - lod * (.045*speck + .22*pore*step(.88,speck));
       vec3 unlit = outgoingLight * .45 + vec3(.04) + uTint * .075;
-      vec3 neon = uTint * 3.85 * profile + outgoingLight * .045;
+      // Compress the bright phosphor before adding the separate glass glints.
+      vec3 neon = min(uTint * 4.05 * profile,vec3(2.3,1.38,2.4));
+      neon *= 1.-.82*lod*pore*step(.92,speck);
+      neon += outgoingLight * .018;
       outgoingLight = mix(outgoingLight*.58, mix(unlit, neon, uPower), coverage);
       #include <opaque_fragment>
     `,
@@ -107,6 +111,7 @@ export function tubeLayers(
     envMapIntensity: 0.34,
   })
   glass.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrain = { value: grain }
     shader.uniforms.uLetters = { value: letters }
     shader.uniforms.uPower = power
     shader.uniforms.uTint = { value: tint }
@@ -121,6 +126,7 @@ export function tubeLayers(
       uniform float uPower;
       uniform vec3 uTint;
       uniform sampler2D uLetters;
+      uniform sampler2D uGrain;
       // Long studio lights reflected across the curved glass.
       float strip(vec3 ray,vec3 direction,vec3 across,float width,float lengthScale){
         vec3 n=normalize(direction);
@@ -136,28 +142,43 @@ export function tubeLayers(
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
+      vec3 pos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
       vec3 viewDir=normalize(vViewPosition);
+      vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+      // Smooth waviness from drawn glass and finer variations in the lacquer.
+      vec2 st=vec2(pos.x+.41*pos.z,pos.y-.68*pos.z);
+      vec3 ripple=texture2D(uGrain,st*.97).rgb-.5;
+      vec3 textureN=texture2D(uGrain,st*6.).rgb-.5;
+      vec3 distortion=ripple*.026+textureN*mix(.049,.012,coverage);
+      normal=normalize(normal+mat3(viewMatrix)*distortion);
       vec3 ray=inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
       float facing=saturate(dot(normal,viewDir));
       float fresnel=.04+.96*pow(1.-facing,5.);
       float rim=1.-smoothstep(.12,.67,facing);
+      float innerEdge=1.-smoothstep(.025,.12,abs(facing-.52));
       float key=strip(ray,vec3(-1.,.65,.35),vec3(1.,0.,0.),.082,.94);
       float fill=strip(ray,vec3(1.,.25,.4),vec3(1.,0.,0.),.061,.81);
       float top=strip(ray,vec3(.15,1.,-.3),vec3(0.,1.,0.),.085,1.2);
       vec3 highlights=vec3(1.,.96,.91)*key*.32+vec3(.78,.91,1.)*(fill*.22+top*.16);
       vec3 glow=coverage*uTint*uPower;
-      float alpha=.045+.56*fresnel+.20*rim;
+      float alpha=.036+.58*fresnel+.22*rim+.09*innerEdge;
       float black=1.-coverage;
-      vec3 pos=(vec4(-vViewPosition,0.)*viewMatrix).xyz+cameraPosition;
+
       float travel=(.02015-pos.z)/max(.001,ray.z);
       vec2 uv=(pos.xy+ray.xy*travel-vec2(-.16,.12))/vec2(.32,.16);
       vec3 reflected=texture2D(uLetters,uv,1.).rgb;
-      reflected *= smoothstep(.0,.1,ray.z)*(1.-smoothstep(.06,.18,travel));
-      vec3 reflections=min(totalSpecular,vec3(.6))*(.35+.67*black)
-        +highlights*(1.+.8*black)
-        +reflected*black*uPower*(.36+fresnel);
+      reflected *= smoothstep(.0,.1,ray.z)*smoothstep(0.,.004,travel)*(1.-smoothstep(.06,.18,travel));
+      // Reflections brighten at grazing angles. Tiny flecks collect on top.
+      vec4 flecks=texture2D(uGrain,st*8.);
+      float grit=smoothstep(.71,.92,flecks.r)*smoothstep(.74,.98,flecks.g)*max(0.,worldN.y);
+      vec3 reflections=min(totalSpecular,vec3(.72))*(.29+.73*black)
+        +vec3(.62,.55,.46)*grit*(.47+black)
+        +vec3(.7,.82,1.)*innerEdge*(.018+.035*black)
+        +vec3(.64,.78,1.)*strip(ray,vec3(-.1,1.,.6),vec3(0.,0.,1.),.033,.92)*(.12+.18*black)
+        +highlights*(.82+black)*(.86+1.9*fresnel)
+        +reflected*black*uPower*(.49+fresnel);
 
-      outgoingLight=vec3(.014,.02,.028)+(reflections + glow*rim*.23)/alpha;
+      outgoingLight=vec3(.014,.02,.028)+(reflections + glow*rim*.29)/alpha;
       diffuseColor.a=alpha;
       #include <opaque_fragment>
     `,
