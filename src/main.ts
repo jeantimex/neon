@@ -1,4 +1,5 @@
-﻿import { captureLetters, tubeLayers } from './glass'
+import { releaseInertia } from './inertia'
+import { captureLetters, tubeLayers } from './glass'
 import { installSwitch } from './switch'
 import { graphite } from './graphite'
 import * as T from 'three'
@@ -21,7 +22,6 @@ const scene = new T.Scene()
 studio(renderer, scene)
 const camera = new T.PerspectiveCamera(40, 1, 0.002, 12)
 const orbit = new OrbitControls(camera, canvas)
-orbit.enableDamping = true
 orbit.autoRotateSpeed = 0.55
 orbit.minDistance = 0.045
 orbit.maxDistance = 1.8
@@ -106,15 +106,22 @@ let startAngle = 0,
   startDistance = 0,
   startPolar = 0
 const startTarget = new T.Vector3()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const inertia = releaseInertia(orbit, reducedMotion)
 function stopMotion() {
+  inertia.stop()
   turnStart = null
   rotate(false)
 }
 spin.onclick = () => {
+  inertia.stop()
   turnStart = null
   rotate(!orbit.autoRotate)
 }
-orbit.addEventListener('start', stopMotion)
+orbit.addEventListener('start', () => {
+  turnStart = null
+  rotate(false)
+})
 function isRear() {
   // A second tap during the animation reverses the intended destination.
   return turnStart === null
@@ -129,9 +136,6 @@ function syncSide() {
 rear.onclick = () => {
   const toRear = !isRear()
   stopMotion()
-  orbit.enableDamping = false
-  orbit.update()
-  orbit.enableDamping = true
   startTarget.copy(orbit.target)
   startDistance = orbit.getDistance()
   startPolar = orbit.getPolarAngle()
@@ -160,7 +164,6 @@ function animateView(now: number) {
   if (t === 1) turnStart = null
   invalidate()
 }
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 type Frame = [ms: number, intensity: number]
 // One continuous tube shares a single ignition pulse. Camera and room lights stay steady.
 const ignition: Frame[] = [
@@ -219,8 +222,6 @@ orbit.addEventListener('change', () => {
 })
 function home() {
   stopMotion()
-  orbit.enableDamping = false
-  orbit.update()
   orbit.target.copy(defaultTarget)
   camera.position
     .set(0.172, 0.279, 0.946)
@@ -228,7 +229,6 @@ function home() {
     .multiplyScalar(0.57 * Math.max(1, 0.85 / camera.aspect))
     .add(orbit.target)
   orbit.update()
-  orbit.enableDamping = true
   invalidate()
 }
 let oldFit = 0
@@ -275,6 +275,7 @@ new GLTFLoader().load(
     renderer.setAnimationLoop((now) => {
       updateLamp(now)
       const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.1)
+      inertia.update(dt)
       animateView(now)
       updateSwitch(dt, lit)
       orbit.update(dt)
